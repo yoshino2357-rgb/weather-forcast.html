@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大分天気予報</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            color: white;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .loading {
+            color: white;
+            text-align: center;
+            font-size: 1.5em;
+        }
+        
+        .error {
+            background: #ff6b6b;
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .weather-card {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        
+        .weather-card h2 {
+            color: #667eea;
+            margin-bottom: 15px;
+            border-bottom: 3px solid #667eea;
+            padding-bottom: 10px;
+        }
+        
+        .current-weather {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+        
+        .current-item {
+            text-align: center;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 10px;
+        }
+        
+        .current-item .value {
+            font-size: 2em;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+        
+        .current-item .label {
+            font-size: 0.9em;
+            opacity: 0.9;
+        }
+        
+        .weather-icon-large {
+            font-size: 4em;
+        }
+        
+        .forecast-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        
+        .forecast-item {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        
+        .forecast-item h3 {
+            font-size: 1em;
+            margin-bottom: 10px;
+            border-bottom: 2px solid rgba(255,255,255,0.3);
+            padding-bottom: 8px;
+        }
+        
+        .weather-icon {
+            font-size: 2.5em;
+            margin: 10px 0;
+        }
+        
+        .info-row {
+            margin: 8px 0;
+            font-size: 0.9em;
+        }
+        
+        .air-quality {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        
+        .air-item {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+            border: 2px solid #e9ecef;
+        }
+        
+        .air-item .value {
+            font-size: 1.8em;
+            font-weight: bold;
+            color: #667eea;
+            margin: 10px 0;
+        }
+        
+        .air-item .label {
+            font-size: 0.9em;
+            color: #666;
+        }
+        
+        .aqi-good { color: #51cf66; }
+        .aqi-fair { color: #ffd43b; }
+        .aqi-moderate { color: #ff922b; }
+        .aqi-poor { color: #ff6b6b; }
+        .aqi-very-poor { color: #e64980; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌤️ 大分市 天気予報</h1>
+        <div id="app">
+            <div class="loading">天気情報を読み込み中...</div>
+        </div>
+    </div>
+
+    <script>
+        const API_KEY = 'c27778025f844b41c4b617a2332e84ff';
+        const LAT = 33.2382;
+        const LON = 131.6126;
+        
+        function getWeatherIcon(iconCode) {
+            const iconMap = {
+                '01d': '☀️', '01n': '🌙',
+                '02d': '⛅', '02n': '☁️',
+                '03d': '☁️', '03n': '☁️',
+                '04d': '☁️', '04n': '☁️',
+                '09d': '🌧️', '09n': '🌧️',
+                '10d': '🌦️', '10n': '🌧️',
+                '11d': '⛈️', '11n': '⛈️',
+                '13d': '❄️', '13n': '❄️',
+                '50d': '🌫️', '50n': '🌫️'
+            };
+            return iconMap[iconCode] || '🌤️';
+        }
+        
+        function getAQILevel(aqi) {
+            if (aqi === 1) return { text: '良い', class: 'aqi-good' };
+            if (aqi === 2) return { text: '普通', class: 'aqi-fair' };
+            if (aqi === 3) return { text: 'やや悪い', class: 'aqi-moderate' };
+            if (aqi === 4) return { text: '悪い', class: 'aqi-poor' };
+            if (aqi === 5) return { text: '非常に悪い', class: 'aqi-very-poor' };
+            return { text: '不明', class: '' };
+        }
+        
+        async function fetchWeather() {
+            try {
+                const [currentRes, forecastRes, airRes] = await Promise.all([
+                    fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${LAT}&lon=${LON}&appid=${API_KEY}&units=metric&lang=ja`),
+                    fetch(`https://api.openweathermap.org/data/2.5/forecast?lat=${LAT}&lon=${LON}&appid=${API_KEY}&units=metric&lang=ja`),
+                    fetch(`https://api.openweathermap.org/data/2.5/air_pollution?lat=${LAT}&lon=${LON}&appid=${API_KEY}`)
+                ]);
+                
+                if (!currentRes.ok || !forecastRes.ok || !airRes.ok) {
+                    throw new Error('天気データの取得に失敗しました');
+                }
+                
+                const current = await currentRes.json();
+                const forecast = await forecastRes.json();
+                const air = await airRes.json();
+                
+                displayWeather(current, forecast, air);
+            } catch (error) {
+                document.getElementById('app').innerHTML = `
+                    <div class="error">
+                        <h2>エラーが発生しました</h2>
+                        <p>${error.message}</p>
+                        <p>APIキーが有効か、しばらく待ってから再度お試しください</p>
+                    </div>
+                `;
+            }
+        }
+        
+        function displayWeather(current, forecast, air) {
+            const icon = getWeatherIcon(current.weather[0].icon);
+            const temp = Math.round(current.main.temp);
+            const feelsLike = Math.round(current.main.feels_like);
+            const humidity = current.main.humidity;
+            const description = current.weather[0].description;
+            const rain = current.rain ? current.rain['1h'] || 0 : 0;
+            
+            const aqi = air.list[0].main.aqi;
+            const aqiLevel = getAQILevel(aqi);
+            const pm25 = air.list[0].components.pm2_5.toFixed(1);
+            const pm10 = air.list[0].components.pm10.toFixed(1);
+            const no2 = air.list[0].components.no2.toFixed(1);
+            const o3 = air.list[0].components.o3.toFixed(1);
+            
+            let html = `
+                <div class="weather-card">
+                    <h2>📍 現在の天気（大分市）</h2>
+                    <div class="current-weather">
+                        <div class="current-item">
+                            <div class="weather-icon-large">${icon}</div>
+                            <div class="value">${temp}°C</div>
+                            <div class="label">${description}</div>
+                        </div>
+                        <div class="current-item">
+                            <div class="label">体感温度</div>
+                            <div class="value">${feelsLike}°C</div>
+                        </div>
+                        <div class="current-item">
+                            <div class="label">湿度</div>
+                            <div class="value">${humidity}%</div>
+                        </div>
+                        <div class="current-item">
+                            <div class="label">降水量（1時間）</div>
+                            <div class="value">${rain}mm</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="weather-card">
+                    <h2>🌫️ 大気質情報</h2>
+                    <div style="text-align: center; margin-bottom: 20px;">
+                        <span style="font-size: 1.5em; font-weight: bold;" class="${aqiLevel.class}">
+                            総合評価: ${aqiLevel.text}
+                        </span>
+                    </div>
+                    <div class="air-quality">
+                        <div class="air-item">
+                            <div class="label">PM2.5</div>
+                            <div class="value">${pm25}</div>
+                            <div class="label">μg/m³</div>
+                        </div>
+                        <div class="air-item">
+                            <div class="label">PM10</div>
+                            <div class="value">${pm10}</div>
+                            <div class="label">μg/m³</div>
+                        </div>
+                        <div class="air-item">
+                            <div class="label">NO₂</div>
+                            <div class="value">${no2}</div>
+                            <div class="label">μg/m³</div>
+                        </div>
+                        <div class="air-item">
+                            <div class="label">O₃</div>
+                            <div class="value">${o3}</div>
+                            <div class="label">μg/m³</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="weather-card">
+                    <h2>📅 週間天気予報</h2>
+                    <div class="forecast-container">
+            `;
+            
+            const dailyForecasts = {};
+            forecast.list.forEach(item => {
+                const date = new Date(item.dt * 1000);
+                const dateKey = date.toLocaleDateString('ja-JP');
+                
+                if (!dailyForecasts[dateKey]) {
+                    dailyForecasts[dateKey] = {
+                        date: date,
+                        temps: [],
+                        weather: item.weather[0],
+                        rain: 0,
+                        humidity: []
+                    };
+                }
+                
+                dailyForecasts[dateKey].temps.push(item.main.temp);
+                dailyForecasts[dateKey].humidity.push(item.main.humidity);
+                if (item.rain && item.rain['3h']) {
+                    dailyForecasts[dateKey].rain += item.rain['3h'];
+                }
+            });
+            
+            Object.values(dailyForecasts).slice(0, 8).forEach(day => {
+                const date = day.date;
+                const dateStr = `${date.getMonth() + 1}/${date.getDate()}`;
+                const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
+                const dayStr = dayNames[date.getDay()];
+                
+                const minTemp = Math.round(Math.min(...day.temps));
+                const maxTemp = Math.round(Math.max(...day.temps));
+                const avgHumidity = Math.round(day.humidity.reduce((a, b) => a + b, 0) / day.humidity.length);
+                const icon = getWeatherIcon(day.weather.icon);
+                const description = day.weather.description;
+                
+                html += `
+                    <div class="forecast-item">
+                        <h3>${dateStr} (${dayStr})</h3>
+                        <div class="weather-icon">${icon}</div>
+                        <div style="margin-bottom: 10px; font-size: 0.9em;">${description}</div>
+                        <div class="info-row">🌡️ ${minTemp}°C ~ ${maxTemp}°C</div>
+                        <div class="info-row">💧 湿度 ${avgHumidity}%</div>
+                        <div class="info-row">🌧️ ${day.rain.toFixed(1)}mm</div>
+                    </div>
+                `;
+            });
+            
+            html += `
+                    </div>
+                </div>
+            `;
+            
+            document.getElementById('app').innerHTML = html;
+        }
+        
+        fetchWeather();
+        setInterval(fetchWeather, 30 * 60 * 1000);
+    </script>
+</body>
+</html>
